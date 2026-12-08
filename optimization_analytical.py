@@ -166,7 +166,7 @@ def run_seesaw(inequality, state_type, w, num_seeds=500, tolerance=1e-6, verbose
 
         current_score = evaluate_inequality(qstate, inequality, A0, A1, X0, X2, Y1, C0, C1)
   
-        print("Initial score =", current_score)
+        # print("Initial score =", current_score)
         previous_score = -10.0
 
         iteration = 0
@@ -200,17 +200,36 @@ def run_seesaw(inequality, state_type, w, num_seeds=500, tolerance=1e-6, verbose
             C1 = update_observable(M_C1)          
             
             current_score = evaluate_inequality(qstate, inequality, A0, A1, X0, X2, Y1, C0, C1)
-            print(iteration, current_score)
+            # print(iteration, current_score)
 
         if current_score > global_max_violation:
             global_max_violation = current_score
   
-    print(f"For parameter w={w}, best found violation is: {global_max_violation:.5f}")
-    print(f"Converged to this score in {iteration} iterations.")
+    # print(f"For parameter w={w}, best found violation is: {global_max_violation:.5f}")
+    # print(f"Converged to this score in {iteration} iterations.")
 
     return global_max_violation
 
 
+
+def bisection_search(ineq, state, num_seeds, low=0.0, high=1.0, N=10, tol=0.000001):
+    # check if the pure state (w = high) violates the inequality
+    pure_score = run_seesaw(ineq, state_type=state, w=high, num_seeds=num_seeds, verbose=False)
+    if pure_score <= 1.0 + tol:
+        return None  # not violated
+
+    
+    for _ in range(N):
+        mid = (low+high)/2
+        score = run_seesaw(ineq, state_type=state, w=mid, num_seeds=num_seeds, verbose=False)
+        is_violated = score > 1.0 + tol
+
+        if is_violated:
+            high = mid
+        else: # not violated
+            low = mid
+
+    return high  # smallest confirmed violated visibility
 
 
 if __name__ == "__main__":
@@ -238,30 +257,34 @@ if __name__ == "__main__":
     ]
 
     state = 'ghz'
-    w = 0.7  
-    seeds = 10        # 10 random seeds per inequality
-    print(f"Testing {len(all_inequalities)} genuine Bell inequalities for {state.upper()} state at w={w}...\n")
+    # w = 0.7  
+    seeds = 100        # 100 random seeds per inequality
+    # print(f"Testing {len(all_inequalities)} genuine Bell inequalities for {state.upper()} state at w={w}...\n")
 
     results = []
     for idx, ineq in enumerate(all_inequalities):
         num_terms = len(ineq)
-        score = run_seesaw(ineq, state_type=state, w=w, num_seeds=seeds, verbose=False)
-        is_violated = score > 1.000001   #is this a good fix?
+        # score = run_seesaw(ineq, state_type=state, w=w, num_seeds=seeds, verbose=False)
+        # is_violated = score > 1.000001   #is this a good fix?
+        # results.append((idx + 1, num_terms, score, is_violated))
+        score = bisection_search(ineq, state, seeds)
+        is_violated = False  if score is None else True
         results.append((idx + 1, num_terms, score, is_violated))
+
+        print(f"Inequality number {idx} done")
         
-        status = "VIOLATED! ***" if is_violated else "No violation"
-        print(f"Inequality #{idx + 1:2d} ({num_terms:2d} terms) -> Max Score: {score:.5f} [{status}]")
+        # status = "VIOLATED! ***" if is_violated else "No violation"
+        # print(f"Inequality #{idx + 1:2d} ({num_terms:2d} terms) -> Max Score: {score:.5f} [{status}]")
 
 
     # --- Print Summary Table ---
     print("\n" + "=" * 55)
-    print(f"{'Ineq #':<8} {'Terms':<8} {'Score (w={w})':<18} {'Violated?':<12}")
+    print(f"{'Ineq #':<8} {'Terms':<8} {'Critical w_c':<18} {'Violated?':<12}")
     print("=" * 55)
     for ineq_num, terms, score, violated in results:
         v_str = "YES" if violated else "No"
-        print(f"{ineq_num:<8} {terms:<8} {score:<18.5f} {v_str:<12}")
+        score_str = f"{score:.5f}" if score is not None else "N/A"
+        print(f"{ineq_num:<8} {terms:<8} {score_str:<18} {v_str:<12}")
     print("=" * 55)
     violated_count = sum(1 for r in results if r[3])
     print(f"\nTotal violated: {violated_count} / {len(all_inequalities)}")
-
-  
